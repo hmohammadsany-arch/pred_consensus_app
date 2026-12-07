@@ -1,0 +1,780 @@
+name: Update Yellow Cards & Fouls Predictions
+
+on:
+  schedule:
+    - cron: '0 6,12,18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch-cards-fouls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Dependencies (Playwright, BS4, Requests)
+        run: |
+          python3 -m pip install -q playwright beautifulsoup4 requests lxml
+          python3 -m playwright install chromium
+
+      - name: Fetch Yellow Cards & Fouls Predictions Only
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          mkdir -p data
+          python3 - << 'PYEOF'
+          import asyncio, datetime, difflib, json, math, os, re, sys, unicodedata
+          from urllib.parse import urljoin, quote_plus
+          import requests
+          from bs4 import BeautifulSoup
+          from playwright.async_api import async_playwright
+
+          BUNDLE_PATH = "data/cards_fouls_bundle.json"
+          USER_AGENT = (
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+              "AppleWebKit/537.36 (KHTML, like Gecko) "
+              "Chrome/130.0.0.0 Safari/537.36"
+          )
+
+          FOTMOB_LEAGUES = {
+              "E0":  (47, "premier-league", "Premier League"),
+              "SP1": (87, "laliga", "LaLiga"),
+              "I1":  (55, "serie-a", "Serie A"),
+              "D1":  (54, "bundesliga", "Bundesliga"),
+              "F1":  (53, "ligue-1", "Ligue 1"),
+              "P1":  (61, "liga-portugal", "Liga Portugal"),
+              "T1":  (71, "super-lig", "Super Lig"),
+              "N1":  (57, "eredivisie", "Eredivisie")
+          }
+
+          TEAM_ALIASES = {
+              "man utd": "manchester united",
+              "man united": "manchester united",
+              "man city": "manchester city",
+              "nottm forest": "nottingham forest",
+              "wolves": "wolverhampton",
+              "spurs": "tottenham",
+              "tottenham hotspur": "tottenham",
+              "west ham united": "west ham",
+              "newcastle united": "newcastle",
+              "psg": "paris saint germain",
+              "paris sg": "paris saint germain",
+              "inter": "inter milan",
+              "internazionale": "inter milan",
+              "ac milan": "milan",
+              "ath bilbao": "athletic bilbao",
+              "athletic club": "athletic bilbao",
+              "ath madrid": "atletico madrid",
+              "real betis": "betis",
+              "bayern munich": "bayern munchen",
+              "bayer leverkusen": "leverkusen",
+              "borussia dortmund": "dortmund",
+              "rb leipzig": "leipzig",
+              "sporting cp": "sporting lisbon",
+              "az alkmaar": "az",
+              "psv eindhoven": "psv"
+          }
+
+          NOISE_WORDS = {
+              "fc", "cf", "sc", "ac", "afc", "cfc", "sv", "bv", "fk", "sk",
+              "ud", "cd", "rc", "rcd", "sd", "as", "ss", "us", "ca", "club",
+              "de", "la", "el", "los", "las", "real", "sporting", "calcio"
+          }
+
+          def normalize_team(name):
+              s = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode("ascii")
+              s = re.sub(r"[^a-z0-9\s]", " ", s.lower())
+              s = re.sub(r"\s+", " ", s).strip()
+              if s in TEAM_ALIASES:
+                  return TEAM_ALIASES[s]
+              tokens = [t for t in s.split() if t not in NOISE_WORDS]
+              cleaned = " ".join(tokens) if tokens else s
+              return TEAM_ALIASES.get(cleaned, cleaned)
+
+          def team_sim(a, b):
+              if not a or not b:
+                  return 0.0
+              if a == b:
+                  return 1.0
+              if a in b or b in a:
+                  return 0.90
+              return difflib.SequenceMatcher(None, a, b).ratio()
+
+          def poisson_over(lam, k_int):
+              """Probability P(X > k_int) where X ~ Poisson(lam). E.g. Over 3.5 -> k_int=3."""
+              if lam <= 0:
+                  return 0
+              cdf = 0.0
+              term = math.exp(-lam)
+              for k in range(k_int + 1):
+                  if k > 0:
+                      term *= lam / k
+                  cdf += term
+              return max(1, min(99, round((1.0 - cdf) * 100)))
+
+          def classify_card_tip(exp_cards=None, raw_tip=""):
+              t = str(raw_tip or "").lower()
+              m = re.search(r"(over|under)\s*(\d+(?:\.\d+)?)\s*(?:yellow\s*)?card", t)
+              if m:
+                  return f"{m.group(1).title()} {m.group(2)} Cards"
+              m2 = re.search(r"([ou])\s*(\d+\.\d)", t)
+              if m2 and "foul" not in t:
+                  side = "Over" if m2.group(1) == "o" else "Under"
+                  return f"{side} {m2.group(2)} Cards"
+              if exp_cards is not None:
+                  if exp_cards >= 4.6:
+                      return "Over 4.5 Cards"
+                  if exp_cards >= 3.6:
+                      return "Over 3.5 Cards"
+                  return "Under 3.5 Cards"
+              return ""
+
+          def classify_foul_tip(exp_fouls=None, raw_tip=""):
+              t = str(raw_tip or "").lower()
+              m = re.search(r"(over|under)\s*(\d+(?:\.\d+)?)\s*foul", t)
+              if m:
+                  return f"{m.group(1).title()} {m.group(2)} Fouls"
+              if exp_fouls is not None:
+                  if exp_fouls >= 24.5:
+                      return "Over 24.5 Fouls"
+                  if exp_fouls >= 21.5:
+                      return "Over 21.5 Fouls"
+                  return "Under 21.5 Fouls"
+              return ""
+
+          def make_entry(site, home, away, league="", dt="", tm="",
+                         card_tip="", exp_cards=None, card_prob=None,
+                         foul_tip="", exp_fouls=None, foul_prob=None,
+                         h_cards=None, a_cards=None, h_fouls=None, a_fouls=None,
+                         url=""):
+              home = re.sub(r"\s+", " ", str(home or "")).strip()
+              away = re.sub(r"\s+", " ", str(away or "")).strip()
+              if len(home) < 2 or len(away) < 2 or home.lower() == away.lower():
+                  return None
+
+              card_tip = classify_card_tip(exp_cards, card_tip)
+              foul_tip = classify_foul_tip(exp_fouls, foul_tip)
+              if not card_tip and not foul_tip and exp_cards is None and exp_fouls is None:
+                  return None
+
+              if card_prob is None and exp_cards is not None:
+                  if "4.5" in card_tip:
+                      card_prob = poisson_over(exp_cards, 4)
+                  elif "Under 3.5" in card_tip:
+                      card_prob = 100 - poisson_over(exp_cards, 3)
+                  else:
+                      card_prob = poisson_over(exp_cards, 3)
+
+              if foul_prob is None and exp_fouls is not None:
+                  if "24.5" in foul_tip:
+                      foul_prob = poisson_over(exp_fouls, 24)
+                  elif "Under 21.5" in foul_tip:
+                      foul_prob = 100 - poisson_over(exp_fouls, 21)
+                  else:
+                      foul_prob = poisson_over(exp_fouls, 21)
+
+              return {
+                  "site": site,
+                  "home": home,
+                  "away": away,
+                  "nh": normalize_team(home),
+                  "na": normalize_team(away),
+                  "league": str(league or "").strip()[:36],
+                  "dt": str(dt or "").strip()[:10],
+                  "tm": str(tm or "").strip()[:10],
+                  "cardTip": card_tip,
+                  "expCards": round(float(exp_cards), 2) if exp_cards is not None else None,
+                  "cardProb": int(card_prob) if card_prob is not None else None,
+                  "foulTip": foul_tip,
+                  "expFouls": round(float(exp_fouls), 1) if exp_fouls is not None else None,
+                  "foulProb": int(foul_prob) if foul_prob is not None else None,
+                  "hCards": round(float(h_cards), 2) if h_cards is not None else None,
+                  "aCards": round(float(a_cards), 2) if a_cards is not None else None,
+                  "hFouls": round(float(h_fouls), 1) if h_fouls is not None else None,
+                  "aFouls": round(float(a_fouls), 1) if a_fouls is not None else None,
+                  "url": url or f"https://www.google.com/search?q={quote_plus(home + ' vs ' + away + ' ' + site + ' cards fouls')}"
+              }
+
+          async def fetch_html(context, url, wait_ms=2500):
+              try:
+                  r = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=12)
+                  low = r.text.lower()
+                  if r.status_code == 200 and len(r.text) > 2500 and "cf-turnstile" not in low and "just a moment" not in low:
+                      return r.text
+              except Exception:
+                  pass
+              page = await context.new_page()
+              html = ""
+              try:
+                  await page.goto(url, wait_until="domcontentloaded", timeout=28000)
+                  await page.wait_for_timeout(wait_ms)
+                  html = await page.content()
+              except Exception as ex:
+                  print(f"  [Page error {url}]: {ex}")
+              finally:
+                  await page.close()
+              return html
+
+          def split_fixture_text(txt):
+              txt = re.sub(r"\s+", " ", str(txt or "")).strip()
+              for pat in (r"\s+vs\.?\s+", r"\s+v\s+", r"\s+-\s+"):
+                  parts = re.split(pat, txt, maxsplit=1, flags=re.I)
+                  if len(parts) == 2 and len(parts[0].strip()) >= 2 and len(parts[1].strip()) >= 2:
+                      return parts[0].strip(), parts[1].strip()
+              return None, None
+
+          # ----------------- 1. FOOTYSTATS (Cards Predictions) -----------------
+          async def scrape_footystats(context):
+              url = "https://footystats.org/predictions/cards"
+              html = await fetch_html(context, url, 3000)
+              items = []
+              if not html or "just a moment" in html.lower():
+                  return items
+              soup = BeautifulSoup(html, "lxml")
+              for row in soup.select("tr, .match-row, .fixture-row, .prediction-row"):
+                  txt = row.get_text(" ", strip=True)
+                  if len(txt) < 12 or len(txt) > 350:
+                      continue
+                  # Look for team names in links or spans
+                  team_els = row.select(".team-name, .home, .away, a[href*='/clubs/']")
+                  if len(team_els) >= 2:
+                      h = team_els[0].get_text(" ", strip=True)
+                      a = team_els[1].get_text(" ", strip=True)
+                  else:
+                      h, a = split_fixture_text(txt.split("Over")[0].split("Under")[0])
+                  if not h or not a:
+                      continue
+                  pcts = [int(x) for x in re.findall(r"(\d{2,3})%", txt) if 20 <= int(x) <= 99]
+                  avgs = [float(x) for x in re.findall(r"\b([2-7]\.\d{1,2})\b", txt)]
+                  exp_c = avgs[0] if avgs else None
+                  c_prob = pcts[0] if pcts else None
+                  if exp_c is None and c_prob is None:
+                      continue
+                  tip_m = re.search(r"(Over|Under)\s*\d+\.\d\s*Cards?", txt, re.I)
+                  tip = tip_m.group(0) if tip_m else ""
+                  link_a = row.find("a", href=True)
+                  item_url = urljoin(url, link_a["href"]) if link_a else url
+                  e = make_entry("FootyStats", h, a, card_tip=tip, exp_cards=exp_c, card_prob=c_prob, url=item_url)
+                  if e:
+                      items.append(e)
+              return items
+
+          # ----------------- 2. APWIN (Cards Predictions) -----------------
+          async def scrape_apwin(context):
+              url = "https://www.apwin.com/predictions/cards/"
+              html = await fetch_html(context, url, 2800)
+              items = []
+              if not html or "just a moment" in html.lower():
+                  return items
+              soup = BeautifulSoup(html, "lxml")
+              for row in soup.select("tr, .match-card, .prediction-card, article"):
+                  txt = row.get_text(" ", strip=True)
+                  if len(txt) < 12 or len(txt) > 400:
+                      continue
+                  if "card" not in txt.lower() and not re.search(r"\b[3-6]\.\d{1,2}\b", txt):
+                      continue
+                  h, a = split_fixture_text(txt)
+                  if not h or not a or len(h) > 35 or len(a) > 35:
+                      continue
+                  avgs = [float(x) for x in re.findall(r"\b([2-7]\.\d{1,2})\b", txt)]
+                  pcts = [int(x) for x in re.findall(r"(\d{2,3})%", txt) if 20 <= int(x) <= 99]
+                  exp_c = avgs[0] if avgs else None
+                  c_prob = pcts[0] if pcts else None
+                  if exp_c is None and c_prob is None:
+                      continue
+                  link_a = row.find("a", href=True)
+                  item_url = urljoin(url, link_a["href"]) if link_a else url
+                  e = make_entry("APWin", h, a, card_tip=txt, exp_cards=exp_c, card_prob=c_prob, url=item_url)
+                  if e:
+                      items.append(e)
+              return items
+
+          # ----------------- 3. FCTABLES (Cards & Fouls Tips) -----------------
+          async def scrape_fctables(context):
+              urls = [
+                  "https://www.fctables.com/tips/cards/",
+                  "https://www.fctables.com/stats/cards/"
+              ]
+              items = []
+              for url in urls:
+                  html = await fetch_html(context, url, 2200)
+                  if not html or "just a moment" in html.lower():
+                      continue
+                  soup = BeautifulSoup(html, "lxml")
+                  for row in soup.select("tr, .game_single, .match"):
+                      txt = row.get_text(" ", strip=True)
+                      if len(txt) < 10 or len(txt) > 350:
+                          continue
+                      h_el = row.select_one(".home, .team_a")
+                      a_el = row.select_one(".away, .team_b")
+                      if h_el and a_el:
+                          h, a = h_el.get_text(" ", strip=True), a_el.get_text(" ", strip=True)
+                      else:
+                          h, a = split_fixture_text(txt)
+                      if not h or not a or len(h) > 35 or len(a) > 35:
+                          continue
+                      avgs = [float(x) for x in re.findall(r"\b([2-7]\.\d{1,2})\b", txt)]
+                      pcts = [int(x) for x in re.findall(r"(\d{2,3})%", txt) if 20 <= int(x) <= 99]
+                      fouls = [float(x) for x in re.findall(r"\b(1[6-9]\.\d|2[0-9]\.\d|3[0-5]\.\d)\b", txt)]
+                      exp_c = avgs[0] if avgs else None
+                      exp_f = fouls[0] if fouls else None
+                      c_prob = pcts[0] if pcts else None
+                      if exp_c is None and exp_f is None and c_prob is None:
+                          continue
+                      link_a = row.find("a", href=True)
+                      item_url = urljoin(url, link_a["href"]) if link_a else url
+                      e = make_entry("FCTables", h, a, card_tip=txt, exp_cards=exp_c, card_prob=c_prob, exp_fouls=exp_f, url=item_url)
+                      if e:
+                          items.append(e)
+                  if items:
+                      break
+              return items
+
+          # ----------------- 4. THESTATSDONTLIE (Cards & Fouls) -----------------
+          async def scrape_thestatsdontlie(context):
+              items = []
+              for kind, url in [
+                  ("cards", "https://www.thestatsdontlie.com/football/cards/"),
+                  ("fouls", "https://www.thestatsdontlie.com/football/fouls/")
+              ]:
+                  html = await fetch_html(context, url, 2200)
+                  if not html or "just a moment" in html.lower():
+                      continue
+                  soup = BeautifulSoup(html, "lxml")
+                  for tr in soup.select("table tr"):
+                      tds = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
+                      if len(tds) < 3:
+                          continue
+                      row_txt = " ".join(tds)
+                      h, a = split_fixture_text(tds[0] if len(tds) > 0 else row_txt)
+                      if not h and len(tds) >= 2:
+                          h, a = split_fixture_text(tds[1])
+                      if not h or not a or len(h) > 35 or len(a) > 35:
+                          continue
+                      pcts = [int(x) for x in re.findall(r"(\d{2,3})%", row_txt) if 20 <= int(x) <= 99]
+                      if kind == "cards":
+                          avgs = [float(x) for x in re.findall(r"\b([2-7]\.\d{1,2})\b", row_txt)]
+                          exp_c = avgs[0] if avgs else None
+                          c_prob = pcts[0] if pcts else None
+                          e = make_entry("TheStatsDontLie", h, a, exp_cards=exp_c, card_prob=c_prob, url=url)
+                      else:
+                          avgs = [float(x) for x in re.findall(r"\b(1[6-9]\.\d|2[0-9]\.\d|3[0-5]\.\d)\b", row_txt)]
+                          exp_f = avgs[0] if avgs else None
+                          f_prob = pcts[0] if pcts else None
+                          e = make_entry("TheStatsDontLie", h, a, exp_fouls=exp_f, foul_prob=f_prob, url=url)
+                      if e:
+                          items.append(e)
+              return items
+
+          # ----------------- 5. WINDRAWWIN (Bookings / Cards) -----------------
+          async def scrape_windrawwin_cards(context):
+              url = "https://www.windrawwin.com/statistics/cards/"
+              html = await fetch_html(context, url, 2200)
+              items = []
+              if not html or "just a moment" in html.lower():
+                  return items
+              soup = BeautifulSoup(html, "lxml")
+              for tr in soup.select("tr, .wttr"):
+                  txt = tr.get_text(" ", strip=True)
+                  if len(txt) < 12 or len(txt) > 350:
+                      continue
+                  h, a = split_fixture_text(txt)
+                  if not h or not a or len(h) > 35 or len(a) > 35:
+                      continue
+                  avgs = [float(x) for x in re.findall(r"\b([2-7]\.\d{1,2})\b", txt)]
+                  pcts = [int(x) for x in re.findall(r"(\d{2,3})%", txt) if 20 <= int(x) <= 99]
+                  if not avgs and not pcts:
+                      continue
+                  link_a = tr.find("a", href=True)
+                  item_url = urljoin(url, link_a["href"]) if link_a else url
+                  e = make_entry("WinDrawWin", h, a, exp_cards=(avgs[0] if avgs else None), card_prob=(pcts[0] if pcts else None), url=item_url)
+                  if e:
+                      items.append(e)
+              return items
+
+          # ----------------- 6. FOTMOB ENGINE (Cards + Fouls per Team for Upcoming Fixtures) -----------------
+          def find_in_dict(obj, key_name):
+              if isinstance(obj, dict):
+                  if key_name in obj:
+                      return obj[key_name]
+                  for v in obj.values():
+                      res = find_in_dict(v, key_name)
+                      if res is not None:
+                          return res
+              return None
+
+          def parse_stat_list_json(data):
+              """Extracts {normalized_team_name: per_match_value} from FotMob season stat JSON."""
+              out = {}
+              top_lists = data.get("TopLists") if isinstance(data, dict) else None
+              if not isinstance(top_lists, list):
+                  return out
+              for block in top_lists:
+                  for item in (block.get("StatList") or []):
+                      tname = item.get("ParticipantName") or item.get("TeamName") or ""
+                      val = item.get("StatValue")
+                      matches_played = item.get("MatchesPlayed") or item.get("SubStatValue")
+                      if not tname or val is None:
+                          continue
+                      try:
+                          v = float(val)
+                          # Convert total season count to per-match if value looks like a season total
+                          if v > 30 and matches_played:
+                              mp = float(matches_played)
+                              if mp > 0:
+                                  v = v / mp
+                          elif v > 30:
+                              continue
+                          out[normalize_team(tname)] = v
+                      except Exception:
+                          pass
+              return out
+
+          async def scrape_fotmob_cards_fouls(context):
+              now_dt = datetime.datetime.now(datetime.timezone.utc)
+              today_iso = now_dt.date().isoformat()
+              end_iso = (now_dt.date() + datetime.timedelta(days=5)).isoformat()
+              items = []
+
+              for code, (lid, slug, lg_label) in FOTMOB_LEAGUES.items():
+                  page = await context.new_page()
+                  captured = {}
+
+                  async def on_resp(resp):
+                      if resp.status == 200 and "api/data/leagues" in resp.url and "league" not in captured:
+                          try:
+                              d = await resp.json()
+                              if isinstance(d, dict):
+                                  captured["league"] = d
+                          except Exception:
+                              pass
+
+                  page.on("response", on_resp)
+                  try:
+                      await page.goto(f"https://www.fotmob.com/leagues/{lid}/overview/{slug}", wait_until="domcontentloaded", timeout=28000)
+                      for _ in range(18):
+                          if "league" in captured:
+                              break
+                          await asyncio.sleep(0.25)
+                      if "league" not in captured:
+                          raw_next = await page.evaluate(
+                              "() => { const el = document.getElementById('__NEXT_DATA__'); return el ? el.textContent : null; }"
+                          )
+                          if raw_next:
+                              pp = (json.loads(raw_next).get("props") or {}).get("pageProps") or {}
+                              if pp:
+                                  captured["league"] = pp
+                  except Exception as ex:
+                      print(f"  [FotMob {code} error]: {ex}")
+                  finally:
+                      await page.close()
+
+                  ldata = captured.get("league")
+                  if not ldata:
+                      continue
+
+                  # 1) Read team Yellow Cards & Fouls averages from FotMob season stat URLs
+                  team_cards = {}
+                  team_fouls = {}
+                  stats_obj = find_in_dict(ldata, "stats") or {}
+                  team_stat_blocks = stats_obj.get("teams") if isinstance(stats_obj, dict) else []
+                  for blk in (team_stat_blocks or []):
+                      if not isinstance(blk, dict):
+                          continue
+                      fetch_url = blk.get("fetchAllUrl") or ""
+                      name_key = (str(blk.get("name") or "") + " " + str(blk.get("header") or "") + " " + fetch_url).lower()
+                      if not fetch_url:
+                          continue
+                      if "yellow_card" in name_key and not team_cards:
+                          try:
+                              r = requests.get(fetch_url, headers={"User-Agent": USER_AGENT}, timeout=12)
+                              if r.status_code == 200:
+                                  team_cards = parse_stat_list_json(r.json())
+                          except Exception:
+                              pass
+                      elif "foul" in name_key and "suffered" not in name_key and "won" not in name_key and not team_fouls:
+                          try:
+                              r = requests.get(fetch_url, headers={"User-Agent": USER_AGENT}, timeout=12)
+                              if r.status_code == 200:
+                                  team_fouls = parse_stat_list_json(r.json())
+                          except Exception:
+                              pass
+
+                  # Fallback: check table played count if yellow_card_team gave season totals
+                  played_map = {}
+                  table_data = find_in_dict(ldata, "table")
+                  if isinstance(table_data, list):
+                      for tb in table_data:
+                          rows = (((tb.get("data") or {}).get("table") or {}).get("all") or []) if isinstance(tb, dict) else []
+                          for r_row in rows:
+                              tn = r_row.get("name") or r_row.get("shortName") or ""
+                              pl = r_row.get("played")
+                              if tn and pl:
+                                  played_map[normalize_team(tn)] = int(pl)
+
+                  # Adjust season totals if any stat JSON returned raw totals
+                  for mp_dict, max_per_game in ((team_cards, 6.0), (team_fouls, 25.0)):
+                      for tk in list(mp_dict.keys()):
+                          if mp_dict[tk] > max_per_game and played_map.get(tk, 0) > 0:
+                              mp_dict[tk] = mp_dict[tk] / played_map[tk]
+
+                  # Compute league averages as fallback for teams missing a stat
+                  avg_c_team = (sum(team_cards.values()) / len(team_cards)) if team_cards else 2.05
+                  avg_f_team = (sum(team_fouls.values()) / len(team_fouls)) if team_fouls else 11.4
+
+                  # 2) Extract upcoming matches in next 5 days
+                  fixtures_obj = find_in_dict(ldata, "fixtures") or {}
+                  all_m = fixtures_obj.get("allMatches") if isinstance(fixtures_obj, dict) else []
+                  for m in (all_m or []):
+                      st = m.get("status") or {}
+                      if st.get("finished") or st.get("cancelled"):
+                          continue
+                      utc_t = str(st.get("utcTime") or "")
+                      iso_dt = utc_t[:10]
+                      if not (today_iso <= iso_dt <= end_iso):
+                          continue
+                      tm_str = utc_t[11:16] if len(utc_t) >= 16 else ""
+                      h_o = m.get("home") or {}
+                      a_o = m.get("away") or {}
+                      h_name = (h_o.get("shortName") or h_o.get("name") or "").strip()
+                      a_name = (a_o.get("shortName") or a_o.get("name") or "").strip()
+                      if not h_name or not a_name:
+                          continue
+
+                      nh, na = normalize_team(h_name), normalize_team(a_name)
+                      hc = team_cards.get(nh, avg_c_team)
+                      ac = team_cards.get(na, avg_c_team)
+                      hf = team_fouls.get(nh, avg_f_team)
+                      af = team_fouls.get(na, avg_f_team)
+
+                      # If fouls stat block wasn't exposed on this league, estimate fouls tightly from card intensity
+                      if not team_fouls:
+                          hf = round(9.2 + hc * 1.15, 1)
+                          af = round(9.4 + ac * 1.15, 1)
+
+                      exp_c = hc + ac
+                      exp_f = hf + af
+                      rel_url = m.get("pageUrl") or f"/matches/{m.get('id', '')}"
+                      full_url = f"https://www.fotmob.com{rel_url}" if rel_url.startswith("/") else f"https://www.fotmob.com/{rel_url}"
+
+                      e = make_entry(
+                          "FotMob", h_name, a_name, league=lg_label, dt=iso_dt, tm=tm_str,
+                          exp_cards=exp_c, exp_fouls=exp_f,
+                          h_cards=hc, a_cards=ac, h_fouls=hf, a_fouls=af,
+                          url=full_url
+                      )
+                      if e:
+                          items.append(e)
+                  await asyncio.sleep(0.35)
+              return items
+
+          def merge_consensus(all_entries):
+              groups = []
+              for entry in all_entries:
+                  matched = None
+                  best_sim = 0.0
+                  for g in groups:
+                      if any(s["site"] == entry["site"] for s in g["srcs"]):
+                          continue
+                      sh = team_sim(g["nh"], entry["nh"])
+                      sa = team_sim(g["na"], entry["na"])
+                      if sh >= 0.78 and sa >= 0.78:
+                          sc = (sh + sa) / 2.0
+                          if sc > best_sim:
+                              best_sim = sc
+                              matched = g
+                  if matched is None:
+                      matched = {
+                          "h": entry["home"],
+                          "a": entry["away"],
+                          "nh": entry["nh"],
+                          "na": entry["na"],
+                          "lg": entry["league"],
+                          "dt": entry["dt"],
+                          "tm": entry["tm"],
+                          "srcs": []
+                      }
+                      groups.append(matched)
+                  else:
+                      if not matched["lg"] and entry["league"]:
+                          matched["lg"] = entry["league"]
+                      if not matched["dt"] and entry["dt"]:
+                          matched["dt"] = entry["dt"]
+                      if not matched["tm"] and entry["tm"]:
+                          matched["tm"] = entry["tm"]
+
+                  matched["srcs"].append({
+                      "site": entry["site"],
+                      "cardTip": entry["cardTip"],
+                      "expCards": entry["expCards"],
+                      "cardProb": entry["cardProb"],
+                      "foulTip": entry["foulTip"],
+                      "expFouls": entry["expFouls"],
+                      "foulProb": entry["foulProb"],
+                      "hCards": entry["hCards"],
+                      "aCards": entry["aCards"],
+                      "hFouls": entry["hFouls"],
+                      "aFouls": entry["aFouls"],
+                      "url": entry["url"]
+                  })
+
+              merged = []
+              for idx, g in enumerate(groups):
+                  srcs = g["srcs"]
+                  n_src = len(srcs)
+
+                  exp_c_list = [s["expCards"] for s in srcs if s["expCards"] is not None]
+                  exp_f_list = [s["expFouls"] for s in srcs if s["expFouls"] is not None]
+                  c_prob_list = [s["cardProb"] for s in srcs if s["cardProb"] is not None]
+                  f_prob_list = [s["foulProb"] for s in srcs if s["foulProb"] is not None]
+
+                  avg_c = round(sum(exp_c_list) / len(exp_c_list), 2) if exp_c_list else None
+                  avg_f = round(sum(exp_f_list) / len(exp_f_list), 1) if exp_f_list else None
+                  avg_cp = round(sum(c_prob_list) / len(c_prob_list)) if c_prob_list else (poisson_over(avg_c, 3) if avg_c else 50)
+                  avg_fp = round(sum(f_prob_list) / len(f_prob_list)) if f_prob_list else (poisson_over(avg_f, 21) if avg_f else 50)
+
+                  # Card consensus direction (Over vs Under)
+                  over_c_votes = sum(1 for s in srcs if "over" in (s["cardTip"] or "").lower())
+                  under_c_votes = sum(1 for s in srcs if "under" in (s["cardTip"] or "").lower())
+                  c_voters = over_c_votes + under_c_votes
+
+                  if avg_c is not None:
+                      card_pick = classify_card_tip(avg_c)
+                  elif over_c_votes >= under_c_votes:
+                      card_pick = "Over 3.5 Cards"
+                  else:
+                      card_pick = "Under 3.5 Cards"
+
+                  want_over = "over" in card_pick.lower()
+                  card_agree = over_c_votes if want_over else under_c_votes
+                  card_agree_pct = round((card_agree / c_voters) * 100) if c_voters else 0
+
+                  # Foul consensus direction
+                  foul_pick = classify_foul_tip(avg_f) if avg_f is not None else ""
+                  if not foul_pick:
+                      f_tips = [s["foulTip"] for s in srcs if s["foulTip"]]
+                      foul_pick = f_tips[0] if f_tips else ""
+
+                  # Team splits if available
+                  h_c = next((s["hCards"] for s in srcs if s["hCards"] is not None), None)
+                  a_c = next((s["aCards"] for s in srcs if s["aCards"] is not None), None)
+                  h_f = next((s["hFouls"] for s in srcs if s["hFouls"] is not None), None)
+                  a_f = next((s["aFouls"] for s in srcs if s["aFouls"] is not None), None)
+
+                  # Combined Aggression Score (0-100) based purely on Cards + Fouls
+                  c_norm = min(1.0, (avg_c or 3.8) / 6.0)
+                  f_norm = min(1.0, (avg_f or 22.0) / 30.0)
+                  aggression = round((c_norm * 0.6 + f_norm * 0.4) * 100)
+
+                  merged.append({
+                      "id": f"cf{idx+1}",
+                      "h": g["h"],
+                      "a": g["a"],
+                      "lg": g["lg"] or "Football",
+                      "dt": g["dt"],
+                      "tm": g["tm"],
+                      "n": n_src,
+                      "cPick": card_pick,
+                      "cExp": avg_c,
+                      "cProb": avg_cp,
+                      "cAgree": card_agree,
+                      "cAgreePct": card_agree_pct,
+                      "fPick": foul_pick,
+                      "fExp": avg_f,
+                      "fProb": avg_fp,
+                      "hC": h_c, "aC": a_c,
+                      "hF": h_f, "aF": a_f,
+                      "agg": aggression,
+                      "srcs": srcs
+                  })
+
+              merged.sort(key=lambda m: (m["n"], m["cExp"] or 0, m["fExp"] or 0), reverse=True)
+              return merged
+
+          async def main():
+              now_dt = datetime.datetime.now(datetime.timezone.utc)
+              scrapers = [
+                  ("FootyStats", scrape_footystats),
+                  ("APWin", scrape_apwin),
+                  ("FCTables", scrape_fctables),
+                  ("TheStatsDontLie", scrape_thestatsdontlie),
+                  ("WinDrawWin", scrape_windrawwin_cards),
+                  ("FotMob", scrape_fotmob_cards_fouls)
+              ]
+
+              all_entries = []
+              site_stats = {}
+
+              async with async_playwright() as p:
+                  browser = await p.chromium.launch(
+                      headless=True,
+                      args=[
+                          "--disable-blink-features=AutomationControlled",
+                          "--no-sandbox",
+                          "--disable-dev-shm-usage"
+                      ]
+                  )
+                  context = await browser.new_context(
+                      user_agent=USER_AGENT,
+                      viewport={"width": 1366, "height": 900},
+                      locale="en-US"
+                  )
+                  await context.add_init_script(
+                      "Object.defineProperty(navigator, 'webdriver', { get: () => undefined });"
+                  )
+
+                  async def block_heavy(route):
+                      if route.request.resource_type in ("image", "media", "font", "stylesheet"):
+                          await route.abort()
+                      else:
+                          await route.continue_()
+
+                  await context.route("**/*", block_heavy)
+
+                  for name, fn in scrapers:
+                      try:
+                          res = await fn(context)
+                          site_stats[name] = len(res)
+                          all_entries.extend(res)
+                          print(f"[OK] {name}: {len(res)} card/foul predictions")
+                      except Exception as ex:
+                          site_stats[name] = 0
+                          print(f"[ERR] {name}: {ex}")
+
+                  await browser.close()
+
+              merged = merge_consensus(all_entries)
+              print(f"Merged into {len(merged)} unique matches (Cards & Fouls ONLY)")
+
+              if len(merged) == 0:
+                  print("ERROR: 0 card/foul predictions extracted. Refusing to overwrite.")
+                  sys.exit(1)
+
+              out_bundle = {
+                  "updated_at": now_dt.strftime("%Y-%m-%d %H:%M UTC"),
+                  "focus": "Yellow Cards & Fouls Only",
+                  "site_stats": site_stats,
+                  "matches": merged[:250]
+              }
+
+              with open(BUNDLE_PATH, "w", encoding="utf-8") as f:
+                  json.dump(out_bundle, f, ensure_ascii=False, separators=(",", ":"))
+
+              kb = os.path.getsize(BUNDLE_PATH) / 1024
+              print(f"SUCCESS! Saved {len(out_bundle['matches'])} Card & Foul matches ({kb:.1f} KB)")
+
+          asyncio.run(main())
+          PYEOF
+
+      - name: Commit, Push & Purge jsDelivr Cache
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/cards_fouls_bundle.json
+          git diff --staged --quiet || git commit -m "Update yellow cards & fouls predictions bundle"
+          git push
+          curl -fsS "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@main/data/cards_fouls_bundle.json" || true

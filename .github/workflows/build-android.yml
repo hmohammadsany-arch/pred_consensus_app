@@ -1,0 +1,169 @@
+name: Build CardFoul Hub APK & AAB
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Prepare Web Assets & Offline Cards/Fouls Data
+        run: |
+          mkdir -p www/data
+          cp index.html www/index.html
+          if [ -f data/cards_fouls_bundle.json ]; then
+            cp data/cards_fouls_bundle.json www/data/cards_fouls_bundle.json
+            echo "Embedded offline bundle: $(du -h www/data/cards_fouls_bundle.json)"
+          else
+            echo "Note: data/cards_fouls_bundle.json not found yet; app will fetch live from CDN."
+          fi
+
+      - name: Initialize Capacitor Android Project
+        run: |
+          npm init -y
+          npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.cardfoul.hub",
+            "appName": "CardFoul Hub",
+            "webDir": "www",
+            "android": {
+              "backgroundColor": "#090d16"
+            }
+          }
+          EOF
+          npx cap add android
+          npx cap sync android
+
+      - name: Configure Version & App Icon
+        run: |
+          python3 -c "import PIL" 2>/dev/null || pip install -q pillow
+          python3 - << 'PYEOF'
+          import os, re, shutil
+          from PIL import Image, ImageDraw, ImageFont
+
+          # 1. Bump versionCode and versionName using GitHub run number
+          run_num = int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
+          gradle_path = "android/app/build.gradle"
+          with open(gradle_path, "r", encoding="utf-8") as f:
+              g = f.read()
+          g = re.sub(r"versionCode\s+\d+", f"versionCode {run_num}", g, count=1)
+          g = re.sub(r'versionName\s+"[^"]+"', f'versionName "1.0.{run_num}"', g, count=1)
+          with open(gradle_path, "w", encoding="utf-8") as f:
+              f.write(g)
+
+          # 2. Load custom icon.png or auto-generate CardFoul Hub icon
+          if os.path.exists("icon.png"):
+              base_img = Image.open("icon.png").convert("RGBA").resize((512, 512), Image.LANCZOS)
+          else:
+              base_img = Image.new("RGBA", (512, 512), (9, 13, 22, 255))
+              draw = ImageDraw.Draw(base_img)
+              # Outer dark badge border
+              draw.rounded_rectangle([24, 24, 488, 488], radius=96, fill=(15, 23, 42, 255), outline=(250, 204, 21, 255), width=10)
+              # Tilted-look layered foul/card motif (orange accent card behind yellow card)
+              draw.rounded_rectangle([118, 86, 340, 392], radius=30, fill=(249, 115, 22, 255))
+              draw.rounded_rectangle([166, 114, 392, 426], radius=30, fill=(250, 204, 21, 255), outline=(254, 249, 195, 255), width=6)
+              # Bold label inside yellow card
+              font_path = None
+              for fp in (
+                  "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                  "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+              ):
+                  if os.path.exists(fp):
+                      font_path = fp
+                      break
+              try:
+                  f_big = ImageFont.truetype(font_path, 92) if font_path else ImageFont.load_default()
+                  f_sub = ImageFont.truetype(font_path, 38) if font_path else ImageFont.load_default()
+                  draw.text((279, 238), "CF", fill=(9, 13, 22, 255), font=f_big, anchor="mm")
+                  draw.text((279, 325), "HUB", fill=(120, 53, 15, 255), font=f_sub, anchor="mm")
+              except Exception:
+                  pass
+
+          # 3. Write resized icons to all Android mipmap buckets
+          res_root = "android/app/src/main/res"
+          anydpi = os.path.join(res_root, "mipmap-anydpi-v26")
+          if os.path.exists(anydpi):
+              shutil.rmtree(anydpi)
+
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192
+          }
+          for folder, sz in sizes.items():
+              out_dir = os.path.join(res_root, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              resized = base_img.resize((sz, sz), Image.LANCZOS)
+              resized.save(os.path.join(out_dir, "ic_launcher.png"))
+              resized.save(os.path.join(out_dir, "ic_launcher_round.png"))
+              resized.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
+
+          print(f"Configured CardFoul Hub v1.0.{run_num} and generated launcher icons.")
+          PYEOF
+
+      - name: Generate Signing Key & Build Signed APK + AAB
+        run: |
+          keytool -genkeypair -v \
+            -keystore "${{ github.workspace }}/release.keystore" \
+            -storepass "CardFoul2026!" \
+            -keypass "CardFoul2026!" \
+            -alias "cardfoul" \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=CardFoul Hub, OU=Analytics, O=CardFoul, L=Web, S=Web, C=US"
+
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease bundleRelease \
+            -Pandroid.injected.signing.store.file="${{ github.workspace }}/release.keystore" \
+            -Pandroid.injected.signing.store.password="CardFoul2026!" \
+            -Pandroid.injected.signing.key.alias="cardfoul" \
+            -Pandroid.injected.signing.key.password="CardFoul2026!"
+
+          cd "${{ github.workspace }}"
+          APK_SRC=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          AAB_SRC=$(find android/app/build/outputs/bundle/release -name "*.aab" | head -n 1)
+          cp "$APK_SRC" CardFoul-Hub.apk
+          cp "$AAB_SRC" CardFoul-Hub-PlayStore.aab
+          ls -lh CardFoul-Hub.apk CardFoul-Hub-PlayStore.aab
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: CardFoul-Hub-v1.0.${{ github.run_number }}
+          path: |
+            CardFoul-Hub.apk
+            CardFoul-Hub-PlayStore.aab
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: CardFoul Hub v1.0.${{ github.run_number }}
+          body: |
+            Signed Android builds for **CardFoul Hub** (Yellow Cards & Fouls Predictions):
+            - **CardFoul-Hub.apk**: Direct install on Android devices.
+            - **CardFoul-Hub-PlayStore.aab**: Android App Bundle for Google Play.
+          files: |
+            CardFoul-Hub.apk
+            CardFoul-Hub-PlayStore.aab

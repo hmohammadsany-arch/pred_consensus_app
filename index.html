@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="description" content="Yellow Cards & Fouls Prediction Aggregator comparing FootyStats, APWin, FCTables, TheStatsDontLie, WinDrawWin, and FotMob.">
+  <meta name="description" content="Specialized Yellow Card & Foul Predictions from Dailysports, FootyBets, BettingStats, RatingBet, and Statz AI.">
   <meta name="theme-color" content="#090d16">
-  <title>CardFoul Hub | Yellow Cards & Fouls Predictions Only</title>
+  <title>CardFoul Hub | Specialized Card &amp; Foul Predictions</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <style>
@@ -24,16 +24,16 @@
     <header class="glass rounded-2xl p-4 md:p-6 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
       <div class="flex items-start gap-3.5">
         <div class="w-12 h-14 rounded-xl bg-gradient-to-b from-yellow-300 to-amber-500 border-2 border-yellow-100 flex flex-col items-center justify-center text-slate-950 font-black shadow-lg shrink-0 leading-none">
-          <span class="text-[9px]">CARDS</span>
-          <span class="text-xs mt-0.5">&amp; FOUL</span>
+          <span class="text-[9px]">YELLOW</span>
+          <span class="text-xs mt-0.5">CARDS</span>
         </div>
         <div>
           <div class="inline-flex flex-wrap items-center gap-2 px-2.5 py-0.5 rounded-full bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 text-[11px] font-bold mb-1">
-            <span>YELLOW CARDS &amp; FOULS PREDICTIONS ONLY</span>
+            <span>SPECIALIZED CARD &amp; FOUL PREDICTION SITES</span>
             <span id="lastSyncBadge" class="text-slate-400">| Syncing...</span>
           </div>
-          <h1 class="text-xl md:text-2xl font-extrabold text-white tracking-tight">CardFoul Hub: Multi-Site Cards &amp; Fouls Consensus</h1>
-          <p class="text-slate-400 text-xs mt-0.5">Aggregates &amp; links directly to FootyStats, APWin, FCTables, TheStatsDontLie, WinDrawWin &amp; FotMob — strictly Yellow Cards &amp; Fouls.</p>
+          <h1 class="text-xl md:text-2xl font-extrabold text-white tracking-tight">CardFoul Hub: Yellow Card &amp; Foul Predictions</h1>
+          <p class="text-slate-400 text-xs mt-0.5">Direct predictions from Dailysports, FootyBets, BettingStats, RatingBet &amp; Statz AI — filter &amp; sort by line, direction, probability, and site agreement.</p>
         </div>
       </div>
 
@@ -47,91 +47,81 @@
       </div>
     </header>
 
-    <!-- Connected Cards & Fouls Sites -->
+    <!-- Specialized Card Sites Strip -->
     <section class="glass rounded-2xl p-4 md:p-5 space-y-4">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-2">
-        <span class="text-xs font-extrabold text-yellow-400 uppercase tracking-wide">Connected Cards &amp; Fouls Sources (Tap to Filter by Site)</span>
+        <span class="text-xs font-extrabold text-yellow-400 uppercase tracking-wide">Specialized Card &amp; Foul Sites (Tap to Filter by Site)</span>
         <span id="statusText" class="text-xs text-emerald-400 font-semibold">Loading...</span>
       </div>
 
-      <div id="siteBadgesGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2"></div>
+      <div id="siteBadgesGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2"></div>
 
-      <!-- KPI Cards (Strictly Cards & Fouls) -->
+      <!-- KPI Strip -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800">
-          <div class="text-[11px] text-slate-400">Matches Tracked</div>
-          <div id="kpiMatches" class="text-xl font-extrabold text-white mt-1">0</div>
+          <div class="text-[11px] text-slate-400">Matches With Card Tips</div>
+          <div id="kpiTotal" class="text-xl font-extrabold text-white mt-1">0</div>
         </div>
         <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800">
-          <div class="text-[11px] text-slate-400">High Card Alerts (≥ 4.5 Cards)</div>
-          <div id="kpiHighCards" class="text-xl font-extrabold text-yellow-400 mt-1">0</div>
+          <div class="text-[11px] text-slate-400">Over Cards Picks</div>
+          <div id="kpiOver" class="text-xl font-extrabold text-yellow-400 mt-1">0</div>
         </div>
         <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800">
-          <div class="text-[11px] text-slate-400">High Foul Alerts (≥ 24.5 Fouls)</div>
-          <div id="kpiHighFouls" class="text-xl font-extrabold text-orange-400 mt-1">0</div>
+          <div class="text-[11px] text-slate-400">Under Cards Picks</div>
+          <div id="kpiUnder" class="text-xl font-extrabold text-sky-400 mt-1">0</div>
         </div>
         <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800">
-          <div class="text-[11px] text-slate-400">Most Aggressive Match</div>
-          <div id="kpiTopMatch" class="text-xs font-extrabold text-red-400 mt-2 truncate">-</div>
+          <div class="text-[11px] text-slate-400">Top Card Pick</div>
+          <div id="kpiTop" class="text-xs font-extrabold text-emerald-400 mt-2 truncate">-</div>
         </div>
       </div>
     </section>
 
-    <!-- Filters, Sorting & Table -->
+    <!-- Filter, Sort & Table -->
     <section class="glass rounded-2xl p-4 md:p-6 space-y-4">
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-        <!-- Cards / Fouls Market Filter -->
+        <!-- Direction Filter -->
         <div class="lg:col-span-3 space-y-1.5">
-          <label class="block text-[11px] font-bold text-yellow-400 uppercase">Cards &amp; Fouls Market</label>
-          <select id="marketFilter" onchange="renderTable()" class="w-full bg-slate-950 border border-yellow-500/40 rounded-xl px-3 py-2 text-xs text-white font-bold">
-            <option value="ALL" selected>All Cards &amp; Fouls Tips</option>
-            <optgroup label="Yellow Cards">
-              <option value="C_OVER35">Over 3.5 Yellow Cards</option>
-              <option value="C_OVER45">Over 4.5 Yellow Cards (High)</option>
-              <option value="C_UNDER35">Under 3.5 Yellow Cards (Low)</option>
-            </optgroup>
-            <optgroup label="Fouls">
-              <option value="F_OVER215">Over 21.5 Fouls</option>
-              <option value="F_OVER245">Over 24.5 Fouls (High)</option>
-              <option value="F_UNDER215">Under 21.5 Fouls (Clean)</option>
-            </optgroup>
-            <optgroup label="Combined">
-              <option value="COMBO_HIGH">High Cards (≥4.2) + High Fouls (≥23.5)</option>
-            </optgroup>
+          <label class="block text-[11px] font-bold text-yellow-400 uppercase">Over / Under Cards</label>
+          <select id="dirFilter" onchange="renderTable()" class="w-full bg-slate-950 border border-yellow-500/40 rounded-xl px-3 py-2 text-xs text-white font-bold">
+            <option value="ALL" selected>All Card Tips (Over &amp; Under)</option>
+            <option value="over">Over Cards Only</option>
+            <option value="under">Under Cards Only</option>
+            <option value="FOULS">Has Fouls / Referee Data</option>
           </select>
         </div>
 
-        <!-- Min Expected Cards -->
+        <!-- Card Line Filter -->
         <div class="lg:col-span-2 space-y-1.5">
-          <label class="block text-[11px] font-bold text-slate-400 uppercase">Min Exp Cards</label>
-          <select id="minCardsFilter" onchange="renderTable()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white font-semibold">
-            <option value="0">Any Cards</option>
-            <option value="3.5">≥ 3.5 Cards</option>
-            <option value="4.0">≥ 4.0 Cards</option>
-            <option value="4.5">≥ 4.5 Cards</option>
-            <option value="5.0">≥ 5.0 Cards</option>
+          <label class="block text-[11px] font-bold text-slate-400 uppercase">Card Line</label>
+          <select id="lineFilter" onchange="renderTable()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white font-semibold">
+            <option value="ALL" selected>All Lines</option>
+            <option value="2.5">2.5 Cards</option>
+            <option value="3.5">3.5 Cards</option>
+            <option value="4.5">4.5 Cards</option>
+            <option value="5.5">5.5 Cards</option>
+            <option value="6.5">6.5+ Cards</option>
           </select>
         </div>
 
-        <!-- Min Expected Fouls -->
+        <!-- Min Probability Filter -->
         <div class="lg:col-span-2 space-y-1.5">
-          <label class="block text-[11px] font-bold text-slate-400 uppercase">Min Exp Fouls</label>
-          <select id="minFoulsFilter" onchange="renderTable()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white font-semibold">
-            <option value="0">Any Fouls</option>
-            <option value="20">≥ 20 Fouls</option>
-            <option value="22">≥ 22 Fouls</option>
-            <option value="24">≥ 24 Fouls</option>
-            <option value="26">≥ 26 Fouls</option>
+          <label class="block text-[11px] font-bold text-slate-400 uppercase">Min Probability</label>
+          <select id="probFilter" onchange="renderTable()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white font-semibold">
+            <option value="0" selected>Any %</option>
+            <option value="55">≥ 55%</option>
+            <option value="65">≥ 65%</option>
+            <option value="75">≥ 75%</option>
           </select>
         </div>
 
         <!-- Min Site Agreement -->
         <div class="lg:col-span-2 space-y-1.5">
-          <label class="block text-[11px] font-bold text-slate-400 uppercase">Min Sites</label>
-          <select id="minSitesFilter" onchange="renderTable()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white font-semibold">
+          <label class="block text-[11px] font-bold text-slate-400 uppercase">Site Agreement</label>
+          <select id="agreeFilter" onchange="renderTable()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white font-semibold">
             <option value="1" selected>All (1+ Sites)</option>
-            <option value="2">≥ 2 Sites Cover</option>
-            <option value="3">≥ 3 Sites Cover</option>
+            <option value="2">≥ 2 Sites Agree</option>
+            <option value="3">≥ 3 Sites Agree</option>
           </select>
         </div>
 
@@ -140,11 +130,10 @@
           <div class="col-span-2 space-y-1.5">
             <label class="block text-[11px] font-bold text-slate-400 uppercase">Sort By</label>
             <select id="sortBy" onchange="renderTable()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-yellow-300 font-bold">
-              <option value="cExp" selected>Expected Cards</option>
-              <option value="fExp">Expected Fouls</option>
-              <option value="agg">Aggression Index</option>
-              <option value="cProb">Card Prob %</option>
-              <option value="sites">Most Sites Agree</option>
+              <option value="prob" selected>Probability %</option>
+              <option value="agree">Sites Agree</option>
+              <option value="line">Card Line (2.5–7.5)</option>
+              <option value="fouls">Fouls Value</option>
             </select>
           </div>
           <div class="space-y-1.5">
@@ -154,34 +143,33 @@
         </div>
       </div>
 
-      <!-- Quick Presets + Search -->
+      <!-- Quick Chips + Search -->
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 border-t border-slate-800 pt-3">
         <div class="flex flex-wrap gap-1.5">
-          <button onclick="applyPreset('HIGH_CARDS')" class="px-2.5 py-1 rounded-lg bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 text-[11px] font-bold">🟨 High Cards (≥ 4.5)</button>
-          <button onclick="applyPreset('HIGH_FOULS')" class="px-2.5 py-1 rounded-lg bg-orange-500/20 text-orange-300 border border-orange-500/40 text-[11px] font-bold">💥 High Fouls (≥ 24)</button>
-          <button onclick="applyPreset('COMBO')" class="px-2.5 py-1 rounded-lg bg-red-500/20 text-red-300 border border-red-500/40 text-[11px] font-bold">🔥 Wildest Matches (Cards + Fouls)</button>
-          <button onclick="applyPreset('LOW_CARDS')" class="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/40 text-[11px] font-bold">🧊 Clean Games (Under 3.5)</button>
-          <button onclick="applyPreset('RESET')" class="px-2.5 py-1 rounded-lg bg-slate-900 text-slate-300 border border-slate-700 text-[11px] font-semibold">Reset</button>
+          <button onclick="quickChip('OVER_HIGH')" class="px-2.5 py-1 rounded-lg bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 text-[11px] font-bold">🟨 Over Cards ≥ 60%</button>
+          <button onclick="quickChip('UNDER_HIGH')" class="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/40 text-[11px] font-bold">🧊 Under Cards ≥ 60%</button>
+          <button onclick="quickChip('LINE_45')" class="px-2.5 py-1 rounded-lg bg-orange-500/20 text-orange-300 border border-orange-500/40 text-[11px] font-bold">🔥 Line 4.5+ Cards</button>
+          <button onclick="quickChip('RESET')" class="px-2.5 py-1 rounded-lg bg-slate-900 text-slate-300 border border-slate-700 text-[11px] font-semibold">Reset</button>
         </div>
 
-        <input id="searchBox" type="text" oninput="renderTable()" placeholder="Search team or league..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-full lg:w-56 focus:outline-none focus:border-yellow-400">
+        <input id="searchBox" type="text" oninput="renderTable()" placeholder="Search team, league or ref..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-full lg:w-56 focus:outline-none focus:border-yellow-400">
       </div>
 
       <div class="text-[11px] text-slate-400">
-        💡 Tap any match row to compare each site's <b>Yellow Cards &amp; Fouls</b> forecast and jump straight to that site's analysis page.
+        💡 Tap any match row to inspect each specialized site's card line, tip, probability, fouls/referee info, and open its page directly.
       </div>
 
-      <!-- Cards & Fouls Table -->
+      <!-- Table -->
       <div class="overflow-x-auto rounded-xl border border-slate-800">
         <table class="w-full text-left text-xs">
           <thead class="bg-slate-900 text-slate-300 border-b border-slate-800 uppercase text-[11px]">
             <tr>
               <th class="p-2.5">#</th>
               <th class="p-2.5">Match / League</th>
-              <th class="p-2.5 text-yellow-400">Yellow Cards Pred</th>
-              <th class="p-2.5 text-orange-400">Fouls Pred</th>
-              <th class="p-2.5">Home / Away Split</th>
-              <th class="p-2.5">Aggression</th>
+              <th class="p-2.5 text-yellow-400">Card Prediction</th>
+              <th class="p-2.5">Probability</th>
+              <th class="p-2.5">Agreement</th>
+              <th class="p-2.5 text-orange-300">Fouls / Referee</th>
               <th class="p-2.5">Sources</th>
             </tr>
           </thead>
@@ -193,10 +181,7 @@
   </div>
 
   <script>
-    // =========================================================================
-    // CONFIGURATION (hmohammadsany-arch / pred_consensus_app)
-    // =========================================================================
-    const CACHE_KEY = 'cardfoul_hub_cache_v1';
+    const CACHE_KEY = 'cardfoul_specialized_cache_v1';
     const CACHE_TTL_MS = 3 * 60 * 60 * 1000;
 
     const DATA_MIRRORS = [
@@ -207,50 +192,19 @@
     ];
 
     const SITE_PORTALS = {
-      FootyStats:      "https://footystats.org/predictions/cards",
-      APWin:           "https://www.apwin.com/predictions/cards/",
-      FCTables:        "https://www.fctables.com/tips/cards/",
-      TheStatsDontLie: "https://www.thestatsdontlie.com/football/cards/",
-      WinDrawWin:      "https://www.windrawwin.com/statistics/cards/",
-      FotMob:          "https://www.fotmob.com/"
+      Dailysports:  "https://dailysports.net/mathematical-predictions/cards/",
+      FootyBets:    "https://footybets.io/predictions/today/cards/",
+      BettingStats: "https://bettingstats.org/predictions/cards",
+      RatingBet:    "https://ratingbet.com/football/cards-over-under/",
+      StatzAI:      "https://statz.ai/card-risk"
     };
 
-    const FALLBACK_BUNDLE = {
-      updated_at: "Sample Preview (Run GitHub Action)",
-      site_stats: { FootyStats: 3, APWin: 2, FCTables: 2, TheStatsDontLie: 2, WinDrawWin: 1, FotMob: 3 },
-      matches: [
-        {
-          id: "s1", h: "Getafe", a: "Sevilla", lg: "LaLiga", dt: "2026-12-08", tm: "20:00", n: 3,
-          cPick: "Over 4.5 Cards", cExp: 5.45, cProb: 68, cAgree: 3, cAgreePct: 100,
-          fPick: "Over 24.5 Fouls", fExp: 28.4, fProb: 77,
-          hC: 2.95, aC: 2.50, hF: 15.2, aF: 13.2, agg: 92,
-          srcs: [
-            { site: "FotMob", cardTip: "Over 4.5 Cards", expCards: 5.45, cardProb: 68, foulTip: "Over 24.5 Fouls", expFouls: 28.4, foulProb: 77, hCards: 2.95, aCards: 2.50, hFouls: 15.2, aFouls: 13.2, url: SITE_PORTALS.FotMob },
-            { site: "FootyStats", cardTip: "Over 4.5 Cards", expCards: 5.30, cardProb: 66, foulTip: "", expFouls: null, foulProb: null, url: SITE_PORTALS.FootyStats },
-            { site: "TheStatsDontLie", cardTip: "Over 4.5 Cards", expCards: 5.60, cardProb: 71, foulTip: "Over 24.5 Fouls", expFouls: 28.0, foulProb: 75, url: SITE_PORTALS.TheStatsDontLie }
-          ]
-        },
-        {
-          id: "s2", h: "Chelsea", a: "Tottenham", lg: "Premier League", dt: "2026-12-08", tm: "16:30", n: 2,
-          cPick: "Over 4.5 Cards", cExp: 4.90, cProb: 58, cAgree: 2, cAgreePct: 100,
-          fPick: "Over 24.5 Fouls", fExp: 25.1, fProb: 56,
-          hC: 2.55, aC: 2.35, hF: 12.8, aF: 12.3, agg: 82,
-          srcs: [
-            { site: "FotMob", cardTip: "Over 4.5 Cards", expCards: 4.90, cardProb: 58, foulTip: "Over 24.5 Fouls", expFouls: 25.1, foulProb: 56, hCards: 2.55, aCards: 2.35, hFouls: 12.8, aFouls: 12.3, url: SITE_PORTALS.FotMob },
-            { site: "APWin", cardTip: "Over 3.5 Cards", expCards: 4.85, cardProb: 73, foulTip: "", expFouls: null, foulProb: null, url: SITE_PORTALS.APWin }
-          ]
-        },
-        {
-          id: "s3", h: "Man City", a: "Brentford", lg: "Premier League", dt: "2026-12-09", tm: "15:00", n: 2,
-          cPick: "Under 3.5 Cards", cExp: 2.95, cProb: 65, cAgree: 2, cAgreePct: 100,
-          fPick: "Under 21.5 Fouls", fExp: 18.6, fProb: 74,
-          hC: 1.35, aC: 1.60, hF: 8.8, aF: 9.8, agg: 54,
-          srcs: [
-            { site: "FotMob", cardTip: "Under 3.5 Cards", expCards: 2.95, cardProb: 65, foulTip: "Under 21.5 Fouls", expFouls: 18.6, foulProb: 74, hCards: 1.35, aCards: 1.60, hFouls: 8.8, aFouls: 9.8, url: SITE_PORTALS.FotMob },
-            { site: "FCTables", cardTip: "Under 3.5 Cards", expCards: 3.10, cardProb: 62, foulTip: "Under 21.5 Fouls", expFouls: 19.0, foulProb: 71, url: SITE_PORTALS.FCTables }
-          ]
-        }
-      ]
+    const SITE_KEY_MAP = {
+      "Dailysports":  "Dailysports",
+      "FootyBets":    "FootyBets",
+      "BettingStats": "BettingStats",
+      "RatingBet":    "RatingBet",
+      "Statz AI":     "StatzAI"
     };
 
     let state = {
@@ -273,7 +227,7 @@
     }
 
     async function loadData(force = false) {
-      document.getElementById('statusText').innerText = 'Syncing Cards & Fouls data...';
+      document.getElementById('statusText').innerText = 'Syncing specialized card sites...';
       let cached = null;
       try { cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (e) {}
 
@@ -303,8 +257,13 @@
         } catch (e) {}
       }
 
-      state.bundle = (cached && cached.data) ? cached.data : FALLBACK_BUNDLE;
-      state.source = (cached && cached.data) ? 'Offline Cache' : 'Sample Preview (Run GitHub Action)';
+      if (cached && cached.data) {
+        state.bundle = cached.data;
+        state.source = 'Offline Cache';
+      } else {
+        state.bundle = { updated_at: "Run GitHub Action", site_stats: {}, matches: [] };
+        state.source = 'No data yet — run workflow';
+      }
       applyBundle();
     }
 
@@ -313,21 +272,28 @@
     }
 
     function applyBundle() {
-      const b = state.bundle;
+      const b = state.bundle || {};
       const matches = b.matches || [];
       document.getElementById('lastSyncBadge').innerText = `| Updated: ${b.updated_at || '-'}`;
       document.getElementById('statusText').innerText = `Source: ${state.source}`;
 
       const stats = b.site_stats || {};
-      const siteNames = Object.keys(SITE_PORTALS);
+      const siteEntries = [
+        ["Dailysports", "https://dailysports.net/mathematical-predictions/cards/"],
+        ["FootyBets", "https://footybets.io/predictions/today/cards/"],
+        ["BettingStats", "https://bettingstats.org/predictions/cards"],
+        ["RatingBet", "https://ratingbet.com/football/cards-over-under/"],
+        ["Statz AI", "https://statz.ai/card-risk"]
+      ];
+
       const badges = [
         `<button onclick="setSite('ALL')" class="p-2.5 rounded-xl border text-left transition ${state.activeSite === 'ALL' ? 'bg-yellow-500 text-slate-950 border-yellow-300 font-extrabold shadow' : 'bg-slate-900 text-white border-slate-700 hover:bg-slate-800'}">
-          <div class="text-[11px] font-extrabold">🌐 All Sources</div>
+          <div class="text-[11px] font-extrabold">🌐 All Card Sites</div>
           <div class="text-[10px] opacity-80 mt-0.5">${matches.length} matches</div>
         </button>`
       ];
 
-      siteNames.forEach(sn => {
+      siteEntries.forEach(([sn, portal]) => {
         const cnt = stats[sn] || 0;
         const active = state.activeSite === sn;
         const dot = cnt > 0 ? 'bg-emerald-400' : 'bg-slate-600';
@@ -338,30 +304,30 @@
                 <span class="text-[11px] font-extrabold truncate">${sn}</span>
                 <span class="w-2 h-2 rounded-full ${active ? 'bg-slate-950' : dot}"></span>
               </div>
-              <div class="text-[10px] ${active ? 'text-slate-900 font-bold' : 'text-slate-400'} mt-0.5">${cnt} tips</div>
+              <div class="text-[10px] ${active ? 'text-slate-900 font-bold' : 'text-slate-400'} mt-0.5">${cnt} picks</div>
             </div>
-            <a href="${SITE_PORTALS[sn]}" target="_blank" rel="noopener" class="text-[9px] underline mt-1 ${active ? 'text-slate-900 font-bold' : 'text-sky-400'}">Open site ↗</a>
+            <a href="${portal}" target="_blank" rel="noopener" class="text-[9px] underline mt-1 ${active ? 'text-slate-900 font-bold' : 'text-sky-400'}">Open site ↗</a>
           </div>
         `);
       });
       document.getElementById('siteBadgesGrid').innerHTML = badges.join('');
 
-      const highC = matches.filter(m => (m.cExp || 0) >= 4.5).length;
-      const highF = matches.filter(m => (m.fExp || 0) >= 24.5).length;
-      const topAgg = [...matches].sort((a, b) => (b.agg || 0) - (a.agg || 0))[0];
+      const overC = matches.filter(m => m.dir === 'over').length;
+      const underC = matches.filter(m => m.dir === 'under').length;
+      const topPick = [...matches].sort((a, b) => ((b.prob || 0) + (b.agree || 0) * 15) - ((a.prob || 0) + (a.agree || 0) * 15))[0];
 
-      document.getElementById('kpiMatches').innerText = matches.length;
-      document.getElementById('kpiHighCards').innerText = highC;
-      document.getElementById('kpiHighFouls').innerText = highF;
-      document.getElementById('kpiTopMatch').innerText = topAgg
-        ? `${topAgg.h} vs ${topAgg.a} (${topAgg.cExp ?? '-'}C / ${topAgg.fExp ?? '-'}F)`
+      document.getElementById('kpiTotal').innerText = matches.length;
+      document.getElementById('kpiOver').innerText = overC;
+      document.getElementById('kpiUnder').innerText = underC;
+      document.getElementById('kpiTop').innerText = topPick
+        ? `${topPick.h} vs ${topPick.a} — ${topPick.tip}${topPick.prob ? ` (${topPick.prob}%)` : ''}`
         : '-';
 
       renderTable();
     }
 
-    function setSite(siteName) {
-      state.activeSite = siteName;
+    function setSite(sn) {
+      state.activeSite = sn;
       state.expandedId = null;
       applyBundle();
     }
@@ -370,44 +336,32 @@
       state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc';
       const btn = document.getElementById('sortDirBtn');
       btn.innerText = state.sortDir === 'desc' ? '↓ Max' : '↑ Min';
-      btn.className = state.sortDir === 'desc'
-        ? 'w-full py-2 rounded-xl text-xs font-extrabold bg-yellow-500 text-slate-950'
-        : 'w-full py-2 rounded-xl text-xs font-bold bg-slate-800 text-yellow-300 border border-yellow-500/40';
       renderTable();
     }
 
-    function applyPreset(p) {
-      document.getElementById('minCardsFilter').value = '0';
-      document.getElementById('minFoulsFilter').value = '0';
-      document.getElementById('minSitesFilter').value = '1';
-      if (p === 'HIGH_CARDS') {
-        document.getElementById('marketFilter').value = 'C_OVER45';
-        document.getElementById('sortBy').value = 'cExp';
-        state.sortDir = 'desc';
-      } else if (p === 'HIGH_FOULS') {
-        document.getElementById('marketFilter').value = 'F_OVER245';
-        document.getElementById('sortBy').value = 'fExp';
-        state.sortDir = 'desc';
-      } else if (p === 'COMBO') {
-        document.getElementById('marketFilter').value = 'COMBO_HIGH';
-        document.getElementById('sortBy').value = 'agg';
-        state.sortDir = 'desc';
-      } else if (p === 'LOW_CARDS') {
-        document.getElementById('marketFilter').value = 'C_UNDER35';
-        document.getElementById('sortBy').value = 'cExp';
-        state.sortDir = 'asc';
-      } else {
-        state.activeSite = 'ALL';
-        document.getElementById('marketFilter').value = 'ALL';
-        document.getElementById('sortBy').value = 'cExp';
-        document.getElementById('searchBox').value = '';
-        state.sortDir = 'desc';
-        applyBundle();
-        return;
+    function quickChip(mode) {
+      state.activeSite = 'ALL';
+      document.getElementById('dirFilter').value = 'ALL';
+      document.getElementById('lineFilter').value = 'ALL';
+      document.getElementById('probFilter').value = '0';
+      document.getElementById('agreeFilter').value = '1';
+      document.getElementById('searchBox').value = '';
+      state.sortDir = 'desc';
+
+      if (mode === 'OVER_HIGH') {
+        document.getElementById('dirFilter').value = 'over';
+        document.getElementById('probFilter').value = '55';
+        document.getElementById('sortBy').value = 'prob';
+      } else if (mode === 'UNDER_HIGH') {
+        document.getElementById('dirFilter').value = 'under';
+        document.getElementById('probFilter').value = '55';
+        document.getElementById('sortBy').value = 'prob';
+      } else if (mode === 'LINE_45') {
+        document.getElementById('lineFilter').value = '4.5';
+        document.getElementById('sortBy').value = 'line';
       }
-      const btn = document.getElementById('sortDirBtn');
-      btn.innerText = state.sortDir === 'desc' ? '↓ Max' : '↑ Min';
-      renderTable();
+      document.getElementById('sortDirBtn').innerText = '↓ Max';
+      applyBundle();
     }
 
     function toggleExpand(id) {
@@ -417,134 +371,115 @@
 
     function renderTable() {
       const matches = (state.bundle && state.bundle.matches) || [];
-      const market = document.getElementById('marketFilter').value;
-      const minC = parseFloat(document.getElementById('minCardsFilter').value) || 0;
-      const minF = parseFloat(document.getElementById('minFoulsFilter').value) || 0;
-      const minSites = parseInt(document.getElementById('minSitesFilter').value, 10) || 1;
+      const dirF = document.getElementById('dirFilter').value;
+      const lineF = document.getElementById('lineFilter').value;
+      const minProb = parseInt(document.getElementById('probFilter').value, 10) || 0;
+      const minAgree = parseInt(document.getElementById('agreeFilter').value, 10) || 1;
       const sortBy = document.getElementById('sortBy').value;
       const q = (document.getElementById('searchBox').value || '').trim().toLowerCase();
-      const dir = state.sortDir === 'desc' ? -1 : 1;
+      const order = state.sortDir === 'desc' ? -1 : 1;
 
       const filtered = matches.filter(m => {
         if (state.activeSite !== 'ALL' && !m.srcs.some(s => s.site === state.activeSite)) return false;
-        if (q && !m.h.toLowerCase().includes(q) && !m.a.toLowerCase().includes(q) && !(m.lg || '').toLowerCase().includes(q)) return false;
-        if ((m.n || 0) < minSites) return false;
-        if (minC > 0 && (m.cExp || 0) < minC) return false;
-        if (minF > 0 && (m.fExp || 0) < minF) return false;
+        if (q) {
+          const hay = `${m.h} ${m.a} ${m.lg || ''} ${m.ref || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        if ((m.agree || 0) < minAgree) return false;
+        if (minProb > 0 && (m.prob || 0) < minProb) return false;
 
-        const cPickLow = (m.cPick || '').toLowerCase();
-        const fPickLow = (m.fPick || '').toLowerCase();
+        if (dirF === 'over' && m.dir !== 'over') return false;
+        if (dirF === 'under' && m.dir !== 'under') return false;
+        if (dirF === 'FOULS' && !m.foulTip && m.fouls === null && !m.ref) return false;
 
-        if (market === 'C_OVER35' && !(cPickLow.includes('over') && (m.cExp === null || m.cExp >= 3.6))) return false;
-        if (market === 'C_OVER45' && !(cPickLow.includes('4.5') || (m.cExp !== null && m.cExp >= 4.5))) return false;
-        if (market === 'C_UNDER35' && !(cPickLow.includes('under') || (m.cExp !== null && m.cExp < 3.6))) return false;
-        if (market === 'F_OVER215' && !(fPickLow.includes('over') || (m.fExp !== null && m.fExp >= 21.5))) return false;
-        if (market === 'F_OVER245' && !(fPickLow.includes('24.5') || (m.fExp !== null && m.fExp >= 24.5))) return false;
-        if (market === 'F_UNDER215' && !(fPickLow.includes('under') || (m.fExp !== null && m.fExp < 21.5))) return false;
-        if (market === 'COMBO_HIGH' && !((m.cExp || 0) >= 4.2 && (m.fExp || 0) >= 23.5)) return false;
+        if (lineF !== 'ALL') {
+          const targetL = parseFloat(lineF);
+          if (lineF === '6.5') {
+            if (m.line === null || m.line < 6.5) return false;
+          } else {
+            if (m.line !== targetL) return false;
+          }
+        }
         return true;
       });
 
       filtered.sort((a, b) => {
-        const val = x => {
-          if (sortBy === 'fExp') return x.fExp ?? -1;
-          if (sortBy === 'agg') return x.agg ?? 0;
-          if (sortBy === 'cProb') return x.cProb ?? 0;
-          if (sortBy === 'sites') return (x.n || 0) * 100 + (x.cExp || 0);
-          return x.cExp ?? -1;
+        const g = x => {
+          if (sortBy === 'agree') return (x.agree || 0) * 100 + (x.prob || 0);
+          if (sortBy === 'line') return x.line ?? -1;
+          if (sortBy === 'fouls') return x.fouls ?? -1;
+          return x.prob ?? -1;
         };
-        return (val(a) - val(b)) * dir;
+        return (g(a) - g(b)) * order;
       });
 
       state.filteredRows = filtered;
       const tbody = document.getElementById('tableBody');
 
       if (!filtered.length) {
-        tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-slate-400">No matches fit the selected Cards &amp; Fouls filters. Click "Reset" to view all.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-slate-400">No matches found for this filter. Click "Reset" or run the GitHub Action workflow.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = filtered.map((m, i) => {
         const isOpen = state.expandedId === m.id;
-        const cCls = (m.cPick || '').includes('4.5')
-          ? 'bg-red-500/20 text-red-300 border-red-500/40'
-          : ((m.cPick || '').includes('Over') ? 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40' : 'bg-sky-500/20 text-sky-300 border-sky-500/40');
-        const fCls = (m.fPick || '').includes('24.5')
-          ? 'bg-orange-500/25 text-orange-200 border-orange-500/40'
-          : ((m.fPick || '').includes('Over') ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-slate-800 text-slate-300 border-slate-700');
-        const aggCls = (m.agg || 0) >= 80
-          ? 'text-red-400'
-          : ((m.agg || 0) >= 65 ? 'text-yellow-400' : 'text-emerald-400');
+        const tipBadgeCls = m.dir === 'over'
+          ? 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40'
+          : (m.dir === 'under' ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : 'bg-slate-800 text-slate-300 border-slate-700');
 
-        const splitHtml = (m.hC !== null || m.hF !== null)
-          ? `<div class="text-[11px] font-mono space-y-0.5">
-              ${m.hC !== null ? `<div>🟨 <span class="text-yellow-300">${m.hC}</span> / <span class="text-yellow-300">${m.aC}</span></div>` : ''}
-              ${m.hF !== null ? `<div>💥 <span class="text-orange-300">${m.hF}</span> / <span class="text-orange-300">${m.aF}</span></div>` : ''}
-            </div>`
-          : '<span class="text-slate-500 text-[10px]">-</span>';
+        const foulRefText = [
+          m.foulTip || (m.fouls !== null ? `${m.fouls} Fouls` : ''),
+          m.ref ? `Ref: ${m.ref}` : ''
+        ].filter(Boolean).join(' • ') || '-';
 
-        const siteChips = m.srcs.map(s =>
-          `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-900 text-slate-200 border border-slate-700">${esc(s.site)}</span>`
-        ).join('');
+        const siteChips = m.srcs.map(s => {
+          const detail = [s.tip, s.prob !== null ? `${s.prob}%` : ''].filter(Boolean).join(' ');
+          return `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-900 text-slate-200 border border-slate-700">${esc(s.site)}${detail ? ': ' + esc(detail) : ''}</span>`;
+        }).join('');
 
         const mainRow = `
           <tr onclick="toggleExpand('${m.id}')" class="cursor-pointer hover:bg-slate-900/90 transition ${isOpen ? 'bg-slate-900/95' : ''}">
             <td class="p-2.5 text-slate-500 font-mono">${i + 1}</td>
             <td class="p-2.5">
               <div class="font-bold text-white">${esc(m.h)} <span class="text-slate-500 font-normal">vs</span> ${esc(m.a)}</div>
-              <div class="text-[10px] text-slate-400 mt-0.5">${esc(m.lg)} ${m.dt ? '• ' + esc(m.dt) : ''} ${m.tm ? esc(m.tm) : ''} ${isOpen ? '▲' : '▼'}</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">${esc(m.lg)} ${m.tm ? '• ' + esc(m.tm) : ''} ${isOpen ? '▲' : '▼'}</div>
             </td>
             <td class="p-2.5">
-              ${m.cPick ? `<span class="px-2 py-0.5 rounded-lg border text-[11px] font-extrabold ${cCls}">${esc(m.cPick)}</span>` : '-'}
-              <div class="text-[11px] mt-1 font-mono text-slate-300">
-                Exp: <b class="text-yellow-300">${m.cExp !== null ? m.cExp.toFixed(2) : '-'}</b> ${m.cProb ? `<span class="text-slate-400">(${m.cProb}%)</span>` : ''}
-              </div>
+              <span class="px-2 py-0.5 rounded-lg border text-[11px] font-extrabold ${tipBadgeCls}">${esc(m.tip || '-')}</span>
+            </td>
+            <td class="p-2.5 font-mono font-bold text-emerald-300">
+              ${m.prob !== null ? m.prob + '%' : '-'}
             </td>
             <td class="p-2.5">
-              ${m.fPick ? `<span class="px-2 py-0.5 rounded-lg border text-[11px] font-extrabold ${fCls}">${esc(m.fPick)}</span>` : '<span class="text-slate-600 text-[10px]">N/A</span>'}
-              <div class="text-[11px] mt-1 font-mono text-slate-300">
-                Exp: <b class="text-orange-300">${m.fExp !== null ? m.fExp.toFixed(1) : '-'}</b> ${m.fProb ? `<span class="text-slate-400">(${m.fProb}%)</span>` : ''}
-              </div>
+              <span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 text-[10px] font-bold">${m.agree}/${m.n} (${m.agreePct}%)</span>
             </td>
-            <td class="p-2.5">${splitHtml}</td>
-            <td class="p-2.5">
-              <div class="font-black text-sm ${aggCls}">${m.agg ?? '-'}<span class="text-[10px] text-slate-500">/100</span></div>
-            </td>
-            <td class="p-2.5">
-              <div class="flex flex-wrap gap-1">${siteChips}</div>
-            </td>
+            <td class="p-2.5 text-[11px] text-orange-300">${esc(foulRefText)}</td>
+            <td class="p-2.5"><div class="flex flex-wrap gap-1">${siteChips}</div></td>
           </tr>`;
 
         if (!isOpen) return mainRow;
 
-        const qEnc = encodeURIComponent(`${m.h} vs ${m.a} cards fouls stats`);
         const srcCards = m.srcs.map(s => `
           <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex flex-col justify-between gap-2">
             <div class="flex items-center justify-between">
               <span class="font-extrabold text-white text-xs">${esc(s.site)}</span>
-              <span class="text-[10px] text-yellow-400 font-bold">${esc(s.cardTip || s.foulTip || 'Stats')}</span>
+              <span class="px-2 py-0.5 rounded bg-yellow-500/20 text-yellow-300 text-[10px] font-bold">${esc(s.tip || 'Card Pick')}</span>
             </div>
             <div class="text-[11px] text-slate-300 space-y-1 font-mono">
-              <div>🟨 Cards: <b class="text-yellow-300">${s.expCards !== null ? s.expCards.toFixed(2) : '-'}</b> ${s.cardProb ? `(${s.cardProb}%)` : ''}</div>
-              <div>💥 Fouls: <b class="text-orange-300">${s.expFouls !== null ? s.expFouls.toFixed(1) : '-'}</b> ${s.foulProb ? `(${s.foulProb}%)` : ''}</div>
+              <div>Line: <b class="text-white">${s.line !== null ? s.line.toFixed(1) : '-'}</b> | Prob: <b class="text-emerald-300">${s.prob !== null ? s.prob + '%' : '-'}</b></div>
+              ${s.foulTip || s.fouls !== null ? `<div class="text-orange-300">Fouls: <b>${esc(s.foulTip || s.fouls)}</b></div>` : ''}
+              ${s.ref ? `<div class="text-slate-400">Ref: ${esc(s.ref)}</div>` : ''}
             </div>
             <a href="${esc(s.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="inline-flex items-center justify-center px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-yellow-500 text-slate-200 hover:text-slate-950 text-[11px] font-bold transition">
-              Open ${esc(s.site)} Cards/Fouls ↗
+              Open ${esc(s.site)} ↗
             </a>
           </div>
         `).join('');
 
         return mainRow + `
           <tr class="bg-slate-900/60">
-            <td colspan="7" class="p-3 space-y-2.5">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="text-[11px] font-bold text-yellow-400">Cards &amp; Fouls Breakdown — ${esc(m.h)} vs ${esc(m.a)}</div>
-                <div class="flex flex-wrap gap-1.5 text-[10px]">
-                  <a href="${SITE_PORTALS.FootyStats}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="px-2 py-1 rounded bg-slate-800 text-sky-300 hover:bg-slate-700">FootyStats Cards ↗</a>
-                  <a href="${SITE_PORTALS.TheStatsDontLie}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="px-2 py-1 rounded bg-slate-800 text-sky-300 hover:bg-slate-700">TheStatsDontLie ↗</a>
-                  <a href="https://www.google.com/search?q=${qEnc}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="px-2 py-1 rounded bg-slate-800 text-emerald-300 hover:bg-slate-700">Search Match Cards/Fouls ↗</a>
-                </div>
-              </div>
+            <td colspan="7" class="p-3">
+              <div class="text-[11px] font-bold text-yellow-400 mb-2">Source Breakdown — ${esc(m.h)} vs ${esc(m.a)}</div>
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${srcCards}</div>
             </td>
           </tr>`;
@@ -552,13 +487,13 @@
     }
 
     function exportCSV() {
-      let csv = "Home,Away,League,Date,CardPick,ExpCards,CardProbPct,FoulPick,ExpFouls,FoulProbPct,HomeCards,AwayCards,HomeFouls,AwayFouls,Aggression,SourcesCount\n";
+      let csv = "Home,Away,League,Time,CardTip,Direction,Line,ProbPct,Agree,SitesCount,Fouls,Referee\n";
       state.filteredRows.forEach(m => {
-        csv += `"${m.h}","${m.a}","${m.lg}","${m.dt||''}","${m.cPick||''}",${m.cExp??''},${m.cProb??''},"${m.fPick||''}",${m.fExp??''},${m.fProb??''},${m.hC??''},${m.aC??''},${m.hF??''},${m.aF??''},${m.agg??''},${m.n}\n`;
+        csv += `"${m.h}","${m.a}","${m.lg}","${m.tm||''}","${m.tip||''}","${m.dir||''}",${m.line??''},${m.prob??''},${m.agree},${m.n},"${m.foulTip || m.fouls || ''}","${m.ref||''}"\n`;
       });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-      a.download = `cardfoul_predictions_${new Date().toISOString().slice(0,10)}.csv`;
+      a.download = `specialized_cards_fouls_${new Date().toISOString().slice(0,10)}.csv`;
       a.click();
     }
 
